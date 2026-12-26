@@ -117,6 +117,21 @@ check "a checkout: work/runtime is not" "$out" "runtime: refused"
 check "a checkout: work/jdk.path is not" "$out" "jdkpath: refused"
 check "a checkout: work/release is not" "$out" "release: refused"
 check "a checkout: its launcher is not" "$out" "source: refused"
+
+# A checkout in a folder the app may not read (here Documents, as a user's ~/Desktop would be: the launcher's
+# deny file-read* covers it). The checkout itself is readable (its JVM loads its own code) and resolvable (the
+# folder's metadata, which stat of a path through it needs), while what is beside the checkout stays unreadable.
+DOC="$HOME/Documents/checkout"
+standin "$DOC"
+echo x > "$HOME/Documents/secret"
+out="$(inside "$DOC" \
+  own "cat \"$DOC/work/apksim.jar\"" \
+  beside "cat \"$HOME/Documents/secret\"" \
+  resolves "stat \"$DOC\"")"
+check "a checkout in Documents: reads itself" "$out" "own: wrote"
+check "a checkout in Documents: reads nothing beside it" "$out" "beside: refused"
+check "a checkout in Documents: a path through it resolves" "$out" "resolves: wrote"
+rm -rf "$HOME/Documents"
 # An option's own folder or file, named through a link to a folder of the home folder (the sandbox matches real paths).
 mkdir "$HOME/real"; ln -s real "$HOME/link"; echo '{}' > "$HOME/real/replay.har"
 for O in "--bundles D" "--coverage D" "--record-dir D" "--replay-out D" "--test-outputs D" "--network record F" \

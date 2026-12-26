@@ -1393,6 +1393,13 @@ if [[ "$OS" == Darwin && -z "${NO_SANDBOX:-}" && ( -n "${APKSIM_BEAM_SANDBOX:-}"
   RRQ="$(printf '%s' "$RR" | sed 's/[][\\.*^$()+?{}|]/\\&/g')"
   RTQ="$(printf '%s' "$RT" | sed 's/[][\\.*^$()+?{}|]/\\&/g')"
   X12="$(printf '[0-9a-f]%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)"
+  # The folders of the home folder an app may not read: keys and settings, browsers' and Google's data, documents
+  # and the desktop. One array for the deny below and the allow-back of a checkout in one of them, so the two
+  # cannot drift apart.
+  DENIED=("$HOME/.ssh" "$HOME/.aws" "$HOME/.gnupg" "$HOME/.config" "$HOME/Library/Keychains" "$HOME/Library/Cookies"
+    "$HOME/Documents" "$HOME/Desktop" "$HOME/Library/Application Support/Google" "$HOME/Library/Application Support/Firefox")
+  DENY_READ="(deny file-read*"
+  for D in "${DENIED[@]}"; do DENY_READ+="${DENY_READ:+ }(subpath \"$D\")"; done
   PROFILE="(version 1)(allow default)
 (deny file-write* (subpath \"$HOME\") (subpath \"$RH\") (subpath \"$RR\")${KEEP_OUT})
 (allow file-write* (subpath \"$STATE\"))${BUNDLES:+
@@ -1409,9 +1416,26 @@ if [[ "$OS" == Darwin && -z "${NO_SANDBOX:-}" && ( -n "${APKSIM_BEAM_SANDBOX:-}"
 (deny file-write* (regex #\"^$RTQ/apksim-(rt-)?$X12\$\") (regex #\"^$RSQ/(app\\.aot|testapp[-.]|train[-.]|cache/cds(/|\$))\")
   (regex #\"^$RRQ/work/(apksim\\.jar|lib|runtime|jre|jdk|site-venv|release|testapp|experimental)\")
   (subpath \"$RR/apksim\") (subpath \"$RR/scripts\"))
-(deny file-read* (subpath \"$HOME/.ssh\") (subpath \"$HOME/.aws\") (subpath \"$HOME/.gnupg\") (subpath \"$HOME/.config\")
-  (subpath \"$HOME/Library/Keychains\") (subpath \"$HOME/Library/Cookies\") (subpath \"$HOME/Documents\") (subpath \"$HOME/Desktop\")
-  (subpath \"$HOME/Library/Application Support/Google\") (subpath \"$HOME/Library/Application Support/Firefox\"))"
+$DENY_READ)"
+  # A checkout in one of the denied folders above is apksim's own source tree, whose work/ holds the libraries, JDK
+  # and caches its JVM reads: the deny would leave it no readable code (dyld ends the JVM at startup: an inserted
+  # dylib blocked by the sandbox), and with the folder's own metadata denied no path through it resolves either,
+  # which the JVM does not survive (a null dereference in os::init_system_properties_values, before a line is
+  # printed). Later rules win, so the checkout is allowed back, and the denied folder's metadata with it, which is
+  # what resolving a path needs; the beam profile allows the same of the whole home folder. An install's $ROOT is
+  # never under one of those folders, so the rules never match. The app keeps its protection: the deny file-write*
+  # $RR rule above still refuses every change to the checkout, and what is beside it in the denied folder stays
+  # unreadable (metadata says a file is there, not what is in it).
+  if [[ "$RR" != *[\"]* ]]; then
+    for D in "${DENIED[@]}"; do
+      if [[ "$RR/" == "$D/"* ]]; then
+        PROFILE="$PROFILE
+(allow file-read* (subpath \"$RR\"))
+(allow file-read-metadata (subpath \"$D\"))"
+        break
+      fi
+    done
+  fi
   # The control token may be kept in one of those folders (~/.config): that one file is readable. A warm launch's
   # standby has the profile it was started with, so there such a file stops the launch with a line saying so.
   if [[ -n "${CONTROL_TOKEN_FILE:-}" && "$CONTROL_TOKEN_FILE" != *[\"\\]* ]]; then
