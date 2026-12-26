@@ -1425,8 +1425,12 @@ $DENY_READ)"
   # what resolving a path needs; the beam profile allows the same of the whole home folder. An install's $ROOT is
   # never under one of those folders, so the rules never match. The app keeps its protection: the deny file-write*
   # $RR rule above still refuses every change to the checkout, and what is beside it in the denied folder stays
-  # unreadable (metadata says a file is there, not what is in it).
-  if [[ "$RR" != *[\"]* ]]; then
+  # unreadable (metadata says a file is there, not what is in it). What a checkout outside those folders always let
+  # an app read, this one does too (work/cache/data's other slots, and work/autofill's saved sign-ins: a Desktop
+  # checkout could not launch at all before, so none of that could be read from one either).
+  # Paths an option names or APKSIM_HOME moves under a denied folder are not allowed back: the deny covers them,
+  # which a launch there reports (the app cannot read what it cannot read, as on a device whose folder is sealed).
+  if [[ "$RR" != *[\"\\]* ]]; then
     for D in "${DENIED[@]}"; do
       if [[ "$RR/" == "$D/"* ]]; then
         PROFILE="$PROFILE

@@ -32,7 +32,9 @@ the keychains, cookies, `Documents` and `Desktop`, browsers' and Google's data),
 (`Desktop` and `Documents` are a common place for one) is allowed back, with the folder's metadata so a path through
 it resolves (the JVM does not survive a cwd whose ancestors cannot be statted: a null dereference early in startup,
 `os::init_system_properties_values`, before a line is printed) — the check's "a checkout in Documents" cases; the
-app still writes nothing there and reads nothing beside it. The folder or file an option names (`--bundles`, `--network record`, `--record-profile`...) is opened by its
+app still writes nothing there and reads nothing beside it. Only the checkout is allowed back: a path an option
+names or `APKSIM_HOME` moved under a denied folder stays refused (reads of it fail, as they do for the app's own
+protected folders on a device). The folder or file an option names (`--bundles`, `--network record`, `--record-profile`...) is opened by its
 real path (`pwd -P`): the sandbox does not match one that goes through a link. Training's stages run outside the sandbox, so on macOS they work in a folder of their own in the home
 folder (`~/.apksim-train.XXXXXX`, removed after), on a copy of the test app checked against the release's hash, with
 a class cache, extracted libraries and resource table made there rather than read from `STATE/cache`, which apps may
